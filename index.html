@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>한입챌린지</title>
+    <link rel="manifest" href='data:application/manifest+json,{"name":"한입챌린지","short_name":"한입","start_url":".","display":"standalone","background_color":"#f8fafc","theme_color":"#4f46e5","orientation":"portrait","icons":[{"src":"https://cdn-icons-png.flaticon.com/512/4151/4151757.png","sizes":"512x512","type":"image/png"}]}' />
+    <meta name="theme-color" content="#4f46e5">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>body { -webkit-tap-highlight-color: transparent; font-family: system-ui, sans-serif; }</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col justify-between max-w-md mx-auto shadow-2xl border-x border-slate-200">
+    <header class="p-5 bg-white border-b border-slate-100 sticky top-0 z-10 flex justify-between items-center">
+        <h1 class="text-xl font-black text-indigo-600 tracking-tight">🍪 한입챌린지</h1>
+        <div class="flex items-center gap-1 bg-amber-50 border border-amber-200 px-3 py-1 rounded-full text-sm font-bold text-amber-700">
+            <span id="header-points">0</span> P
+        </div>
+    </header>
+    <main class="flex-1 p-6 flex flex-col justify-center gap-6">
+        <section class="grid grid-cols-2 gap-4 bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+            <div class="text-center border-r border-slate-100">
+                <p class="text-xs text-slate-400 font-medium mb-1">현재 연속 기록</p>
+                <p class="text-2xl font-black text-rose-500 flex items-center justify-center gap-1">🔥 <span id="streak-count">0</span>일째</p>
+            </div>
+            <div class="text-center">
+                <p class="text-xs text-slate-400 font-medium mb-1">누적 완료 미션</p>
+                <p class="text-2xl font-black text-indigo-600">✅ <span id="total-complete">0</span>개</p>
+            </div>
+        </section>
+        <section class="bg-white p-6 rounded-3xl shadow-md border-2 border-indigo-500/20 relative overflow-hidden flex flex-col justify-between min-h-[260px]">
+            <div class="absolute top-0 left-0 bg-indigo-600 text-white text-xs font-bold px-3 py-1 rounded-br-xl">오늘의 1분 미션</div>
+            <div class="my-auto text-center py-6">
+                <p id="mission-text" class="text-xl font-bold text-slate-800 leading-snug break-keep">로딩 중...</p>
+            </div>
+            <div id="mission-actions" class="flex flex-col gap-3">
+                <button id="btn-complete" onclick="completeMission()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-xl transition shadow-lg shadow-indigo-200 active:scale-95 flex items-center justify-center gap-2">🎯 1분 만에 완료하기 (+100P)</button>
+                <button id="btn-shuffle" onclick="shuffleMission()" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-500 text-xs font-semibold py-2 rounded-lg transition active:scale-98">다른 미션으로 바꿀래요 (오늘 <span id="chance-count">3</span>번 가능)</button>
+            </div>
+            <div id="mission-success" class="hidden text-center py-4 flex flex-col gap-4">
+                <div class="bg-emerald-50 text-emerald-700 font-bold p-3 rounded-xl border border-emerald-100 text-sm">🎉 오늘의 한입 완료! 내일 또 만나요.</div>
+                <button onclick="copyShareText()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl transition active:scale-95 flex items-center justify-center gap-2 text-sm">📋 단톡방에 성공 인증 문구 복사하기</button>
+            </div>
+        </section>
+    </main>
+    <footer class="p-4 text-center text-[11px] text-slate-400 bg-slate-100 border-t border-slate-200">본 앱은 기기에 기록이 저장됩니다. 캐시 삭제 시 초기화될 수 있습니다.</footer>
+    <script>
+        const MISSION_POOL = ["제자리에 서서 기지개 켜고 크게 심호흡 3번 하기","따뜻한 물 또는 미지근한 물 한 컵 원샷하기","스마트폰 내려놓고 눈 감은 채로 1분간 멍 때리기","오늘 꼭 해야 할 일 딱 1가지만 다이어리에 적기","내 주변 눈에 보이는 쓰레기나 물건 3개 정리하기","거울 보고 억지로라도 활짝 5초 동안 웃어보기","오늘 나를 지탱해 준 고마운 사람 1명 떠올리기","가볍게 제자리걸음 또는 스쿼트 5회 하기","바른 자세로 허리 꼿꼿이 펴고 30초 유지하기","핸드폰 갤러리에서 최근에 찍은 기분 좋은 사진 한 장 보기"];
+        let appState = { streak: 0, totalComplete: 0, points: 0, lastCompleteDate: null, currentMission: "", shuffleChances: 3, lastShuffleDate: null };
+        window.addEventListener('DOMContentLoaded', () => { loadState(); checkNewDay(); renderUI(); });
+        function loadState() { const saved = localStorage.getItem('hanip_challenge_data'); if (saved) { appState = { ...appState, ...JSON.parse(saved) }; } }
+        function saveState() { localStorage.setItem('hanip_challenge_data', JSON.stringify(appState)); }
+        function checkNewDay() {
+            const today = new Date().toISOString().split('T')[0];
+            if (appState.lastShuffleDate !== today) { appState.shuffleChances = 3; appState.lastShuffleDate = today; }
+            if (appState.lastCompleteDate === today) { showCompletedUI(true); } else {
+                showCompletedUI(false);
+                if (appState.lastCompleteDate) {
+                    const lastDate = new Date(appState.lastCompleteDate); const currentDate = new Date(today);
+                    const diffDays = Math.ceil(Math.abs(currentDate - lastDate) / (1000 * 60 * 60 * 24));
+                    if (diffDays > 1) { appState.streak = 0; }
+                }
+                if (!appState.currentMission) { appState.currentMission = MISSION_POOL[Math.floor(Math.random() * MISSION_POOL.length)]; }
+            }
+            saveState();
+        }
+        function renderUI() {
+            document.getElementById('header-points').innerText = appState.points.toLocaleString();
+            document.getElementById('streak-count').innerText = appState.streak;
+            document.getElementById('total-complete').innerText = appState.totalComplete;
+            document.getElementById('mission-text').innerText = appState.currentMission;
+            document.getElementById('chance-count').innerText = appState.shuffleChances;
+            const btnShuffle = document.getElementById('btn-shuffle');
+            if (appState.shuffleChances <= 0) { btnShuffle.disabled = true; btnShuffle.innerText = "오늘 변경 기회를 모두 썼어요"; btnShuffle.classList.add('opacity-50', 'cursor-not-allowed'); } else { btnShuffle.disabled = false; btnShuffle.classList.remove('opacity-50', 'cursor-not-allowed'); }
+        }
+        function showCompletedUI(isComplete) {
+            const actions = document.getElementById('mission-actions'); const success = document.getElementById('mission-success');
+            if (isComplete) { actions.classList.add('hidden'); success.classList.remove('hidden'); } else { actions.classList.remove('hidden'); success.classList.add('hidden'); }
+        }
+        function shuffleMission() { if (appState.shuffleChances <= 0) return; let newMission = appState.currentMission; while (newMission === appState.currentMission) { newMission = MISSION_POOL[Math.floor(Math.random() * MISSION_POOL.length)]; } appState.currentMission = newMission; appState.shuffleChances -= 1; saveState(); renderUI(); }
+        function completeMission() { const today = new Date().toISOString().split('T')[0]; if (appState.lastCompleteDate === today) return; appState.streak += 1; appState.totalComplete += 1; appState.points += 100; appState.lastCompleteDate = today; saveState(); renderUI(); showCompletedUI(true); confetti({ particleCount: 120, spread: 70, origin: { y: 0.6 } }); }
+        function copyShareText() {
+            const shareText = `🔥 한입챌린지 성공!\n오늘의 미션 완료하고 하루를 가볍게 시작했습니다.\n\n🎯 미션: ${appState.currentMission}\n🏃‍♂️ 연속 기록: ${appState.streak}일째 달성 중!\n💰 획득 포인트: ${appState.points} P\n\n매일 1분으로 갓생 살기, 같이 하실래요? 🍪`;
+            navigator.clipboard.writeText(shareText).then(() => { alert("공유 문구가 복사되었습니다! 😎"); }).catch(err => { alert("복사에 실패했습니다."); });
+        }
+    </script>
+    <script>if ('serviceWorker' in navigator) { const swCode = `const CACHE_NAME = 'hanip-v1'; self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(['./']))); }); self.addEventListener('fetch', (e) => { e.respondWith(caches.match(e.request).then((res) => res || fetch(e.request))); });`; const blob = new Blob([swCode], { type: 'application/javascript' }); const swUrl = URL.createObjectURL(blob); navigator.serviceWorker.register(swUrl).catch(err => console.log(err)); }</script>
+</body>
+</html>
